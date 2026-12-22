@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Pargi windmills, Vikarabad: a 360° view</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#2b3440;color:#fff;font:15px/1.5 system-ui,sans-serif}
+canvas{display:block;touch-action:none;cursor:grab}
+header,nav{position:fixed;left:16px;right:16px;text-shadow:0 1px 4px #000a;pointer-events:none}
+header{top:calc(12px + env(safe-area-inset-top))}
+h1{font:500 clamp(22px,5vw,38px)/1.15 Georgia,serif;margin:0}
+p{margin:4px 0}
+nav{bottom:calc(14px + env(safe-area-inset-bottom));display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;justify-content:space-between}
+button{pointer-events:auto;font:inherit;color:#fff;background:#141a22b3;border:1px solid #fff6;border-radius:6px;padding:8px 14px}
+button[aria-pressed=true]{background:#fff;color:#141a22;text-shadow:none}
+figure{margin:0;pointer-events:auto;text-align:center}
+figure img{height:120px;border:2px solid #fff;border-radius:4px;cursor:zoom-in}
+figure img.big{position:fixed;inset:0;margin:auto;height:auto;max-width:92vw;max-height:88vh;cursor:zoom-out}
+</style>
+</head>
+<body>
+<header><h1>Pargi windmills, Vikarabad</h1><p>Drag to look around. Scroll to zoom. Arrow keys work too.</p></header>
+<nav>
+  <div><button id="b0" aria-pressed="true">Sunset</button> <button id="b1" aria-pressed="false">Cloudy day</button></div>
+  <figure><img id="photo" src="sunset.jpg" alt="Photo of the windmills" tabindex="0"><figcaption>Photo</figcaption></figure>
+</nav>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const R=new THREE.WebGLRenderer({antialias:true});
+R.setPixelRatio(Math.min(devicePixelRatio,2));
+document.body.prepend(R.domElement);
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(70,1,.5,3000);
+cam.position.y=8; cam.rotation.order='YXZ';
+scene.fog=new THREE.Fog(0,150,900);
+
+// sky with a soft sun
+const U={top:{value:new THREE.Color()},low:{value:new THREE.Color()},sun:{value:1}};
+scene.add(new THREE.Mesh(new THREE.SphereGeometry(1500,48,24),new THREE.ShaderMaterial({
+ side:THREE.BackSide,uniforms:U,fog:false,
+ vertexShader:'varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+ fragmentShader:`uniform vec3 top,low;uniform float sun;varying vec3 d;
+ void main(){float h=max(d.y,0.);vec3 c=mix(low,top,pow(h,.55));
+ float n=sin(d.x*9.+sin(d.z*7.))*sin(d.y*34.+d.x*5.+sin(d.z*11.));
+ c+=n*.04*smoothstep(.02,.3,h);
+ float s=max(dot(d,normalize(vec3(.22,.09,-1.))),0.);
+ c+=sun*(vec3(1.,.55,.2)*pow(s,40.)*.5+vec3(1.,.8,.5)*smoothstep(.9996,.9998,s));
+ gl_FragColor=vec4(c,1.);}`})));
+
+const hemi=new THREE.HemisphereLight(0xffffff,0x334022,1);scene.add(hemi);
+const mat=c=>new THREE.MeshLambertMaterial({color:c});
+
+// seeded random, so the landscape is the same on every visit
+let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+
+function patch(w,d,x,z,m,y){
+ const p=new THREE.Mesh(new THREE.PlaneGeometry(w,d),m);
+ p.rotation.x=-Math.PI/2;p.position.set(x,y,z);scene.add(p);return p;
+}
+const ground=mat(0),fields=[0,1,2,3].map(()=>mat(0));
+patch(3000,3000,0,0,ground,0);
+for(let x=-500;x<500;x+=45)for(let z=-500;z<500;z+=45)
+ patch(32+rnd()*11,32+rnd()*11,x,z,fields[rnd()*4|0],.05+rnd()*.05);
+const track=mat(0);
+[-2.2,2.2].forEach(x=>patch(1.4,600,x+4,-280,track,.15));
+
+// trees
+const leaf=mat(0),trees=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,1),leaf,1400),o=new THREE.Object3D();
+for(let i=0;i<1400;i++){
+ const a=rnd()*6.283,r=30+Math.sqrt(rnd())*550,s=1+rnd()*2.5;
+ o.position.set(Math.cos(a)*r,s*.8,Math.sin(a)*r);o.scale.set(s*1.3,s,s*1.3);o.updateMatrix();trees.setMatrixAt(i,o.matrix);
+}
+scene.add(trees);
+
+// turbines: steel lattice below, banded mast above
+const steel=new THREE.LineBasicMaterial(),red=mat(0),white=mat(0),rotors=[];
+function turbine(x,z){
+ const g=new THREE.Group(),H=70,L=45,pts=[];
+ const V=(i,y)=>{const w=6-4.8*y/L,k=i%4;return new THREE.Vector3((k==1||k==2)?w:-w,y,k>1?w:-w)};
+ for(let y=0;y<L;y+=5)for(let i=0;i<4;i++)
+  pts.push(V(i,y),V(i,y+5),V(i,y),V(i+1,y+5),V(i+1,y),V(i,y+5),V(i,y+5),V(i+1,y+5));
+ g.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts),steel));
+ for(let i=0;i<6;i++){
+  const m=new THREE.Mesh(new THREE.CylinderGeometry(.9,.95,(H-L)/6,10),i%2?white:red);
+  m.position.y=L+(i+.5)*(H-L)/6;g.add(m);
+ }
+ const nac=new THREE.Mesh(new THREE.BoxGeometry(2.4,2.4,5),white);nac.position.y=H+1;g.add(nac);
+ const rot=new THREE.Group();rot.position.set(0,H+1,3);
+ for(let i=0;i<3;i++){
+  const arm=new THREE.Group(),b=new THREE.Mesh(new THREE.CylinderGeometry(.08,.9,26,6),white);
+  b.position.y=13;b.scale.z=.25;arm.add(b);arm.rotation.z=i*2.094;rot.add(arm);
+ }
+ rot.rotation.z=rnd()*2;rotors.push(rot);g.add(rot);
+ g.position.set(x,0,z);g.rotation.y=.25;scene.add(g);
+}
+[[-20,-130],[75,-290],[190,-180],[260,-40],[210,170],[40,260],[-150,210],[-280,20],[-190,-170],[-90,-400]].forEach(p=>turbine(...p));
+
+const moods=[
+ {top:'#586878',low:'#e79a62',sun:1,light:.45,ground:'#2a211a',f:['#2f2a1c','#352519','#262a19','#3a2c1d'],track:'#8a5a38',leaf:'#171a12',steel:'#2a2522',red:'#3a2a28',white:'#4a423e',photo:'sunset.jpg'},
+ {top:'#3f5368',low:'#94a7b4',sun:0,light:1,ground:'#3d5230',f:['#4d6b35','#38532c','#6d7a42','#7a4a36'],track:'#9a6a4a',leaf:'#24401f',steel:'#c4c8cc',red:'#c23b30',white:'#eceeef',photo:'cloudy.jpg'}];
+function setMood(n){
+ const m=moods[n];
+ U.top.value.set(m.top);U.low.value.set(m.low);U.sun.value=m.sun;scene.fog.color.set(m.low);hemi.intensity=m.light;
+ ground.color.set(m.ground);fields.forEach((f,i)=>f.color.set(m.f[i]));
+ track.color.set(m.track);leaf.color.set(m.leaf);steel.color.set(m.steel);red.color.set(m.red);white.color.set(m.white);
+ photo.src=m.photo;
+ [b0,b1].forEach((b,i)=>b.setAttribute('aria-pressed',i==n));
+}
+b0.onclick=()=>setMood(0);b1.onclick=()=>setMood(1);
+photo.onclick=()=>photo.classList.toggle('big');
+photo.onkeydown=e=>{if(e.key=='Enter')photo.click()};
+
+let yaw=0,pitch=.2,last=null;
+const look=(dx,dy)=>{yaw+=dx;pitch=Math.max(-.6,Math.min(1.3,pitch+dy))};
+const el=R.domElement;
+el.onpointerdown=e=>{last=e;el.setPointerCapture(e.pointerId)};
+el.onpointermove=e=>{if(!last)return;const k=cam.fov/70*.004;look((e.clientX-last.clientX)*k,(e.clientY-last.clientY)*k);last=e};
+el.onpointerup=el.onpointercancel=()=>last=null;
+el.addEventListener('wheel',e=>{cam.fov=Math.max(35,Math.min(90,cam.fov+e.deltaY*.03));cam.updateProjectionMatrix()},{passive:true});
+addEventListener('keydown',e=>{const k={ArrowLeft:[.08,0],ArrowRight:[-.08,0],ArrowUp:[0,.06],ArrowDown:[0,-.06]}[e.key];if(k)look(...k)});
+
+function size(){R.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}
+addEventListener('resize',size);size();setMood(0);
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches,clock=new THREE.Clock();
+R.setAnimationLoop(()=>{
+ const t=clock.getDelta();if(!still)rotors.forEach(r=>r.rotation.z-=t*1.1);
+ cam.rotation.set(pitch,yaw,0);R.render(scene,cam);
+});
+</script>
+</body>
+</html>
